@@ -5,7 +5,8 @@ import {
   Scale, 
   Cpu, 
   Sparkles,
-  LayoutDashboard
+  LayoutDashboard,
+  FlaskConical
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -14,6 +15,7 @@ const navItems = [
   { to: '/datasets', icon: Database, label: 'Datasets' },
   { to: '/prompts', icon: FileText, label: 'Prompts' },
   { to: '/graders', icon: Scale, label: 'Graders' },
+  { to: '/evals', icon: FlaskConical, label: 'Evals' },
   { to: '/models', icon: Cpu, label: 'Models' },
   { to: '/finetunes', icon: Sparkles, label: 'Fine-tunes' },
 ]

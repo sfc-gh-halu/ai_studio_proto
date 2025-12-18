@@ -5,4 +5,5 @@ export * from './datasets'
 export * from './runs'
 export * from './models'
 export * from './llm'
+export * from './evals'
 

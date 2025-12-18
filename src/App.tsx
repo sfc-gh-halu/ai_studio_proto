@@ -10,6 +10,7 @@ import { GradersPage } from '@/pages/GradersPage'
 import { GraderDetailPage } from '@/pages/GraderDetailPage'
 import { ModelsPage } from '@/pages/ModelsPage'
 import { FinetunesPage } from '@/pages/FinetunesPage'
+import { EvalsPage } from '@/pages/EvalsPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -35,6 +36,7 @@ function App() {
             <Route path="/graders/:id" element={<GraderDetailPage />} />
             <Route path="/models" element={<ModelsPage />} />
             <Route path="/finetunes" element={<FinetunesPage />} />
+            <Route path="/evals" element={<EvalsPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -182,6 +182,79 @@ export interface FinetuneJob {
   updated_at: string
 }
 
+// ============= Eval Types =============
+export type EvalStatus = 'draft' | 'queued' | 'running' | 'completed' | 'failed'
+
+export interface EvalGraderConfig {
+  grader_id: string
+  grader_version_id: string
+  input_mapping: Record<string, string> // placeholder -> column_id or 'model_output'
+}
+
+export interface EvalGraderMetrics {
+  grader_id: string
+  grader_name: string
+  output_type: 'float' | 'boolean'
+  // For float graders
+  mean?: number
+  median?: number
+  std_dev?: number
+  min?: number
+  max?: number
+  // For boolean graders
+  pass_count?: number
+  fail_count?: number
+  accuracy?: number
+}
+
+export interface EvalResults {
+  total_rows: number
+  duration_ms: number
+  grader_metrics: Record<string, EvalGraderMetrics>
+  // Store individual row results
+  row_results: EvalRowResult[]
+}
+
+export interface EvalRowResult {
+  row_id: string
+  model_output: string
+  grader_scores: Record<string, number | boolean> // grader_id -> score
+}
+
+export interface Eval {
+  id: string
+  name: string
+  description?: string
+  // Configuration
+  dataset_id: string
+  prompt_id: string
+  prompt_version_id: string
+  model_id: string
+  grader_configs: EvalGraderConfig[]
+  // Input/output mapping
+  input_mapping: Record<string, string> // placeholder -> column_id
+  // Execution state
+  status: EvalStatus
+  progress: number
+  error_message?: string
+  // Results (populated after completion)
+  results?: EvalResults
+  created_at: string
+  updated_at: string
+  completed_at?: string
+}
+
+export interface CreateEvalRequest {
+  name: string
+  description?: string
+  dataset_id: string
+  prompt_id: string
+  prompt_version_id: string
+  model_id: string
+  grader_configs: EvalGraderConfig[]
+  input_mapping: Record<string, string>
+}
+
 // ============= API Request/Response Types =============
 export interface CreatePromptRequest {
   name: string

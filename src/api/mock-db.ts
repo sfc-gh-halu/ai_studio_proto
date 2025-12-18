@@ -9,6 +9,7 @@ import type {
   Run,
   Model,
   FinetuneJob,
+  Eval,
 } from '@/types'
 
 // In-memory database
@@ -23,6 +24,7 @@ class MockDatabase {
   runs = new Map<string, Run>()
   models = new Map<string, Model>()
   finetuneJobs = new Map<string, FinetuneJob>()
+  evals = new Map<string, Eval>()
 
   constructor() {
     this.seedData()
