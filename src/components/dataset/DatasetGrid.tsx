@@ -213,10 +213,14 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
 
   return (
     <div className="border border-border rounded-lg overflow-hidden">
-      <div className="overflow-auto max-h-[calc(100vh-300px)]">
+      <div className="overflow-x-auto max-h-[calc(100vh-300px)]">
         <table 
-          className="border-collapse min-w-full"
-          style={{ width: table.getCenterTotalSize() }}
+          className="border-collapse"
+          style={{ 
+            width: table.getCenterTotalSize(),
+            minWidth: '100%',
+            tableLayout: 'fixed',
+          }}
         >
           <thead className="bg-muted sticky top-0 z-10">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -224,33 +228,31 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
                 {headerGroup.headers.map((header) => (
                   <th
                     key={header.id}
-                    className="px-3 py-2 text-left text-sm font-medium border-b border-border relative"
+                    className="px-3 py-2 text-left text-sm font-medium border-b border-border relative group"
                     style={{ width: header.getSize() }}
                   >
-                    <div className="flex items-center">
-                      <div className="flex-1 overflow-hidden">
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(header.column.columnDef.header, header.getContext())}
+                    {/* Resize handle - absolutely positioned on right edge */}
+                    {header.column.getCanResize() && (
+                      <div
+                        onMouseDown={header.getResizeHandler()}
+                        onTouchStart={header.getResizeHandler()}
+                        className={cn(
+                          'absolute right-0 top-0 h-full w-4 cursor-col-resize select-none touch-none z-10',
+                          'group-hover:bg-primary/10',
+                          header.column.getIsResizing() && 'bg-primary/20'
+                        )}
+                        style={{ transform: 'translateX(50%)' }}
+                      >
+                        <div className={cn(
+                          'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
+                          'w-0.5 h-4 rounded-full transition-colors',
+                          header.column.getIsResizing() ? 'bg-primary' : 'bg-muted-foreground/30 group-hover:bg-primary'
+                        )} />
                       </div>
-                      {/* Resize handle */}
-                      {header.column.getCanResize() && (
-                        <div
-                          onMouseDown={header.getResizeHandler()}
-                          onTouchStart={header.getResizeHandler()}
-                          className={cn(
-                            'w-2 h-full cursor-col-resize select-none touch-none',
-                            'flex items-center justify-center ml-1',
-                            'opacity-50 hover:opacity-100 transition-opacity'
-                          )}
-                        >
-                          <div className={cn(
-                            'w-0.5 h-5 rounded-full transition-colors',
-                            header.column.getIsResizing() ? 'bg-primary' : 'bg-muted-foreground/50 hover:bg-primary'
-                          )} />
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </th>
                 ))}
               </tr>
