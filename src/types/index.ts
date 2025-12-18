@@ -169,7 +169,13 @@ export interface FinetuneJob {
   hyperparams?: {
     epochs?: number
     learning_rate?: number
+    train_val_split?: number // e.g., 0.8 means 80% train, 20% val
     [key: string]: unknown
+  }
+  metrics?: {
+    val_accuracy?: number
+    val_loss?: number
+    train_loss?: number
   }
   progress: number
   created_at: string

@@ -53,6 +53,7 @@ export function FinetunesPage() {
   const [baseModelId, setBaseModelId] = useState('')
   const [epochs, setEpochs] = useState(3)
   const [learningRate, setLearningRate] = useState(0.0001)
+  const [trainValSplit, setTrainValSplit] = useState(0.8)
   const [creating, setCreating] = useState(false)
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export function FinetunesPage() {
         hyperparams: {
           epochs,
           learning_rate: learningRate,
+          train_val_split: trainValSplit,
         },
       })
       
@@ -206,15 +208,28 @@ export function FinetunesPage() {
                       <>
                         <span>Epochs: {job.hyperparams.epochs}</span>
                         <span>LR: {job.hyperparams.learning_rate}</span>
+                        {job.hyperparams.train_val_split && (
+                          <span>Split: {Math.round((job.hyperparams.train_val_split as number) * 100)}/{Math.round((1 - (job.hyperparams.train_val_split as number)) * 100)}</span>
+                        )}
                       </>
                     )}
                   </div>
                   
                   {resultModel && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <Badge variant="success">
                         Result: {resultModel.name}
                       </Badge>
+                      {job.metrics?.val_accuracy !== undefined && (
+                        <Badge variant="outline" className="font-mono">
+                          Val Accuracy: {(job.metrics.val_accuracy * 100).toFixed(1)}%
+                        </Badge>
+                      )}
+                      {job.metrics?.val_loss !== undefined && (
+                        <Badge variant="outline" className="font-mono">
+                          Val Loss: {job.metrics.val_loss.toFixed(4)}
+                        </Badge>
+                      )}
                     </div>
                   )}
                 </CardContent>
@@ -309,7 +324,7 @@ export function FinetunesPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2">
                 <Label>Epochs</Label>
                 <Input
@@ -328,6 +343,20 @@ export function FinetunesPage() {
                   onChange={(e) => setLearningRate(parseFloat(e.target.value))}
                   step={0.0001}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Train/Val Split</Label>
+                <Select value={String(trainValSplit)} onValueChange={(v) => setTrainValSplit(parseFloat(v))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0.7">70/30</SelectItem>
+                    <SelectItem value="0.8">80/20</SelectItem>
+                    <SelectItem value="0.9">90/10</SelectItem>
+                    <SelectItem value="0.95">95/5</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>

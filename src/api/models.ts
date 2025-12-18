@@ -83,10 +83,20 @@ export async function executeFinetuneJob(jobId: string): Promise<void> {
 
   mockDb.models.set(modelId, newModel)
 
+  // Generate mock metrics based on training
+  const valAccuracy = 0.75 + Math.random() * 0.2 // 75-95% accuracy
+  const valLoss = 0.1 + Math.random() * 0.3 // 0.1-0.4 loss
+  const trainLoss = valLoss * (0.7 + Math.random() * 0.2) // slightly lower than val
+
   // Complete the job
   job.status = 'completed'
   job.result_model_id = modelId
   job.progress = 1
+  job.metrics = {
+    val_accuracy: Math.round(valAccuracy * 1000) / 1000,
+    val_loss: Math.round(valLoss * 10000) / 10000,
+    train_loss: Math.round(trainLoss * 10000) / 10000,
+  }
   job.updated_at = now
   mockDb.finetuneJobs.set(jobId, job)
 }
