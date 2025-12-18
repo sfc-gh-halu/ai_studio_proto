@@ -39,7 +39,8 @@ export function PromptDetailPage() {
   const [loading, setLoading] = useState(true)
   
   // Editor state
-  const [template, setTemplate] = useState('')
+  const [systemPrompt, setSystemPrompt] = useState('')
+  const [userMessage, setUserMessage] = useState('')
   const [modelId, setModelId] = useState('')
   const [temperature, setTemperature] = useState(0.7)
   const [maxTokens, setMaxTokens] = useState(512)
@@ -74,7 +75,8 @@ export function PromptDetailPage() {
     // Load current version data
     const currentVersion = versionsData.find((v) => v.id === promptData.current_version_id)
     if (currentVersion) {
-      setTemplate(currentVersion.template)
+      setSystemPrompt(currentVersion.system_prompt || '')
+      setUserMessage(currentVersion.user_message || currentVersion.template || '')
       setModelId(currentVersion.model_id)
       setTemperature(currentVersion.params.temperature ?? 0.7)
       setMaxTokens(currentVersion.params.max_tokens ?? 512)
@@ -86,8 +88,15 @@ export function PromptDetailPage() {
   async function handleSave() {
     if (!prompt) return
     
+    // Combine system and user message for template (backwards compatibility)
+    const combinedTemplate = systemPrompt 
+      ? `[System]\n${systemPrompt}\n\n[User]\n${userMessage}`
+      : userMessage
+    
     await createPromptVersion(prompt.id, {
-      template,
+      template: combinedTemplate,
+      system_prompt: systemPrompt,
+      user_message: userMessage,
       model_id: modelId,
       params: { temperature, max_tokens: maxTokens },
     })
@@ -100,7 +109,11 @@ export function PromptDetailPage() {
   async function handleTest() {
     setTesting(true)
     try {
-      const result = await testPrompt(template, testContext, modelId, {
+      // Combine for testing
+      const combinedTemplate = systemPrompt 
+        ? `[System]\n${systemPrompt}\n\n[User]\n${userMessage}`
+        : userMessage
+      const result = await testPrompt(combinedTemplate, testContext, modelId, {
         temperature,
         max_tokens: maxTokens,
       })
@@ -117,7 +130,7 @@ export function PromptDetailPage() {
     setPrompt({ ...prompt, name })
   }
 
-  const placeholders = extractPlaceholders(template)
+  const placeholders = extractPlaceholders(userMessage)
 
   if (loading) {
     return (
@@ -177,15 +190,28 @@ export function PromptDetailPage() {
 
             <TabsContent value="editor" className="mt-6 space-y-6">
               <div className="space-y-2">
-                <Label>Template</Label>
+                <Label>System Prompt</Label>
                 <Textarea
-                  value={template}
+                  value={systemPrompt}
                   onChange={(e) => {
-                    setTemplate(e.target.value)
+                    setSystemPrompt(e.target.value)
+                    setHasChanges(true)
+                  }}
+                  placeholder="Optional: Define the AI's role and behavior (e.g., 'You are a helpful assistant that summarizes emails.')"
+                  className="min-h-[80px] font-mono text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>User Message</Label>
+                <Textarea
+                  value={userMessage}
+                  onChange={(e) => {
+                    setUserMessage(e.target.value)
                     setHasChanges(true)
                   }}
                   placeholder="Enter your prompt template. Use {{placeholder}} for variables."
-                  className="min-h-[300px] font-mono text-sm"
+                  className="min-h-[200px] font-mono text-sm"
                 />
                 {placeholders.length > 0 && (
                   <div className="flex items-center gap-2 mt-2">

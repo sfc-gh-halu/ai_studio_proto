@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useRef } from 'react'
+import { useMemo, useCallback, useRef, useState } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -24,6 +24,16 @@ interface DatasetGridProps {
   rows: DatasetRow[]
   onDeleteRow: (rowId: string) => void
   onCellEdit: (rowId: string, columnId: string, value: unknown) => void
+}
+
+// Helper to calculate mean for a column
+function calculateColumnMean(rows: DatasetRow[], columnId: string): number | null {
+  const values = rows
+    .map((r) => r.values[columnId])
+    .filter((v): v is number => typeof v === 'number')
+  
+  if (values.length === 0) return null
+  return values.reduce((a, b) => a + b, 0) / values.length
 }
 
 export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetGridProps) {
@@ -70,19 +80,32 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
           />
         ),
         size: 40,
+        minSize: 40,
+        maxSize: 40,
+        enableResizing: false,
       },
     ]
 
     for (const col of columns) {
+      // Calculate mean for grader columns
+      const meanScore = col.role === 'grader_score' 
+        ? calculateColumnMean(rows, col.id) 
+        : null
+
       cols.push({
         id: col.id,
         header: () => (
           <button
             onClick={() => openInspector(col.id)}
-            className="flex items-center gap-2 text-left hover:text-primary transition-colors w-full"
+            className="flex items-center gap-2 text-left hover:text-primary transition-colors w-full pr-2"
           >
             <span className="font-medium truncate">{col.display_name}</span>
             <RoleBadge role={col.role} />
+            {meanScore !== null && (
+              <span className="ml-auto text-xs font-mono bg-primary/20 text-primary px-1.5 py-0.5 rounded">
+                μ {meanScore.toFixed(2)}
+              </span>
+            )}
           </button>
         ),
         cell: ({ row }) => {
@@ -104,7 +127,9 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
             </div>
           )
         },
-        size: col.role === 'grader_score' ? 100 : 200,
+        size: col.role === 'grader_score' ? 120 : 200,
+        minSize: 80,
+        enableResizing: true,
       })
     }
 
@@ -130,33 +155,68 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
         </DropdownMenu>
       ),
       size: 60,
+      minSize: 60,
+      maxSize: 60,
+      enableResizing: false,
     })
 
     return cols
-  }, [columns, selectedRowIds, allSelected, selectAllRows, deselectAllRows, handleRowSelect, openInspector, onCellEdit, onDeleteRow])
+  }, [columns, rows, selectedRowIds, allSelected, selectAllRows, deselectAllRows, handleRowSelect, openInspector, onCellEdit, onDeleteRow])
+
+  const [columnSizing, setColumnSizing] = useState({})
 
   const table = useReactTable({
     data: rows,
     columns: tableColumns,
     getCoreRowModel: getCoreRowModel(),
+    columnResizeMode: 'onChange',
+    enableColumnResizing: true,
+    state: {
+      columnSizing,
+    },
+    onColumnSizingChange: setColumnSizing,
   })
 
   return (
     <div className="border border-border rounded-lg overflow-hidden">
       <div className="overflow-auto max-h-[calc(100vh-300px)]">
-        <table className="w-full border-collapse">
+        <table 
+          className="border-collapse min-w-full"
+          style={{ width: table.getCenterTotalSize() }}
+        >
           <thead className="bg-muted sticky top-0 z-10">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
                   <th
                     key={header.id}
-                    className="px-3 py-2 text-left text-sm font-medium border-b border-border"
+                    className="px-3 py-2 text-left text-sm font-medium border-b border-border relative"
                     style={{ width: header.getSize() }}
                   >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
+                    <div className="flex items-center">
+                      <div className="flex-1 overflow-hidden">
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </div>
+                      {/* Resize handle */}
+                      {header.column.getCanResize() && (
+                        <div
+                          onMouseDown={header.getResizeHandler()}
+                          onTouchStart={header.getResizeHandler()}
+                          className={cn(
+                            'w-2 h-full cursor-col-resize select-none touch-none',
+                            'flex items-center justify-center ml-1',
+                            'opacity-50 hover:opacity-100 transition-opacity'
+                          )}
+                        >
+                          <div className={cn(
+                            'w-0.5 h-5 rounded-full transition-colors',
+                            header.column.getIsResizing() ? 'bg-primary' : 'bg-muted-foreground/50 hover:bg-primary'
+                          )} />
+                        </div>
+                      )}
+                    </div>
                   </th>
                 ))}
               </tr>
@@ -185,7 +245,7 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
                     <td
                       key={cell.id}
                       className="px-3 py-2 text-sm"
-                      style={{ maxWidth: cell.column.getSize() }}
+                      style={{ width: cell.column.getSize() }}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>

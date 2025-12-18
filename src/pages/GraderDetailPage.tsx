@@ -278,14 +278,16 @@ export function GraderDetailPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Parse Instructions</Label>
+                <Label className="text-muted-foreground">
+                  Parse Instructions <span className="text-xs">(optional - for real LLM integration)</span>
+                </Label>
                 <Textarea
                   value={parseInstructions}
                   onChange={(e) => {
                     setParseInstructions(e.target.value)
                     setHasChanges(true)
                   }}
-                  placeholder="e.g., Return only a number between 0 and 1."
+                  placeholder="Optional: e.g., Return only a number between 0 and 1."
                   rows={2}
                 />
               </div>

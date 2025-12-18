@@ -105,6 +105,8 @@ export async function createPromptVersion(
     prompt_id: promptId,
     version_number: nextVersion,
     template: data.template,
+    system_prompt: data.system_prompt,
+    user_message: data.user_message,
     model_id: data.model_id,
     params: data.params,
     metadata: data.metadata,

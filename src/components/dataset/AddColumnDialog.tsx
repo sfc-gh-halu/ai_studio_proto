@@ -61,6 +61,7 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
   const [selectedGraderId, setSelectedGraderId] = useState('')
   const [selectedGraderVersionId, setSelectedGraderVersionId] = useState('')
   const [targetColumnId, setTargetColumnId] = useState('')
+  const [graderInputMapping, setGraderInputMapping] = useState<Record<string, string>>({})
   
   const [adding, setAdding] = useState(false)
 
@@ -107,8 +108,9 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
       if (current) {
         setSelectedVersionId(current.id)
         
-        // Extract placeholders and set up input mapping
-        const placeholders = current.template.match(/\{\{(\w+)\}\}/g) || []
+        // Extract placeholders from user_message (or fallback to template for backwards compat)
+        const templateText = current.user_message || current.template || ''
+        const placeholders = templateText.match(/\{\{(\w+)\}\}/g) || []
         const mapping: Record<string, string> = {}
         placeholders.forEach((p) => {
           const key = p.slice(2, -2)
@@ -128,6 +130,18 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
       const current = versions.find((v) => v.id === grader.current_version_id)
       if (current) {
         setSelectedGraderVersionId(current.id)
+        
+        // Extract placeholders and set up grader input mapping
+        // model_output is auto-mapped to target column, so exclude it
+        const placeholders = current.template.match(/\{\{(\w+)\}\}/g) || []
+        const mapping: Record<string, string> = {}
+        placeholders.forEach((p) => {
+          const key = p.slice(2, -2)
+          if (key !== 'model_output') {
+            mapping[key] = ''
+          }
+        })
+        setGraderInputMapping(mapping)
       }
     }
   }
@@ -146,9 +160,10 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
         })
       } else if (tab === 'model_output') {
         const prompt = prompts.find((p) => p.id === selectedPromptId)
+        const colName = name.toLowerCase().replace(/\s+/g, '_') || `output_${Date.now()}`
         await onAdd({
-          name: name.toLowerCase().replace(/\s+/g, '_') || `output_${Date.now()}`,
-          display_name: displayName || `${prompt?.name || 'Output'}`,
+          name: colName,
+          display_name: displayName || name || `${prompt?.name || 'Output'}`,
           type: 'string',
           role: 'model_output',
           source: 'generated',
@@ -159,16 +174,22 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
       } else if (tab === 'grader') {
         const grader = graders.find((g) => g.id === selectedGraderId)
         const version = graderVersions.find((v) => v.id === selectedGraderVersionId)
+        // Combine model_output mapping with other input mappings
+        const fullMapping = {
+          ...graderInputMapping,
+          model_output: targetColumnId,
+        }
+        const colName = name.toLowerCase().replace(/\s+/g, '_') || `score_${Date.now()}`
         await onAdd({
-          name: name.toLowerCase().replace(/\s+/g, '_') || `score_${Date.now()}`,
-          display_name: displayName || `${grader?.name || 'Score'}`,
+          name: colName,
+          display_name: displayName || name || `${grader?.name || 'Score'}`,
           type: version?.output_type === 'boolean' ? 'boolean' : 'number',
           role: 'grader_score',
           source: 'graded',
           linked_grader_id: selectedGraderId,
           linked_model_id: selectedModelId,
           target_output_column_id: targetColumnId,
-          input_mapping: { model_output: targetColumnId },
+          input_mapping: fullMapping,
         })
       }
       
@@ -192,10 +213,16 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
     setSelectedGraderVersionId('')
     setTargetColumnId('')
     setInputMapping({})
+    setGraderInputMapping({})
     onClose()
   }
 
+  // Columns available for prompt input mapping
   const inputColumns = existingColumns.filter((c) => c.role === 'input' || c.role === 'reference_output')
+  // Columns available for grader input mapping (includes all text-like columns)
+  const graderMappableColumns = existingColumns.filter((c) => 
+    c.role === 'input' || c.role === 'reference_output' || c.role === 'model_output'
+  )
   const outputColumns = existingColumns.filter((c) => c.role === 'model_output')
   const selectedVersion = promptVersions.find((v) => v.id === selectedVersionId)
 
@@ -284,19 +311,19 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
             {selectedVersion && Object.keys(inputMapping).length > 0 && (
               <div className="space-y-2">
                 <Label>Map Placeholders to Columns</Label>
-                <div className="space-y-2 bg-muted p-3 rounded-lg">
+                <div className="space-y-3 bg-muted p-3 rounded-lg">
                   {Object.keys(inputMapping).map((placeholder) => (
-                    <div key={placeholder} className="flex items-center gap-2">
-                      <span className="text-sm font-mono text-muted-foreground w-24">
+                    <div key={placeholder} className="grid grid-cols-[120px_1fr] items-center gap-3">
+                      <code className="text-xs bg-card px-2 py-1 rounded border border-border">
                         {`{{${placeholder}}}`}
-                      </span>
+                      </code>
                       <Select
                         value={inputMapping[placeholder]}
                         onValueChange={(v) =>
                           setInputMapping({ ...inputMapping, [placeholder]: v })
                         }
                       >
-                        <SelectTrigger className="flex-1">
+                        <SelectTrigger>
                           <SelectValue placeholder="Select column" />
                         </SelectTrigger>
                         <SelectContent>
@@ -341,10 +368,10 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
 
           <TabsContent value="grader" className="space-y-4 mt-4">
             <div className="space-y-2">
-              <Label>Target Output Column</Label>
+              <Label>Model Output Column <span className="text-muted-foreground text-xs">(maps to {'{{model_output}}'})</span></Label>
               <Select value={targetColumnId} onValueChange={setTargetColumnId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select output column to evaluate" />
+                  <SelectValue placeholder="Select the model output to grade" />
                 </SelectTrigger>
                 <SelectContent>
                   {outputColumns.map((c) => (
@@ -371,6 +398,38 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
                 </SelectContent>
               </Select>
             </div>
+
+            {Object.keys(graderInputMapping).length > 0 && (
+              <div className="space-y-2">
+                <Label>Map Other Placeholders</Label>
+                <div className="space-y-3 bg-muted p-3 rounded-lg">
+                  {Object.keys(graderInputMapping).map((placeholder) => (
+                    <div key={placeholder} className="grid grid-cols-[140px_1fr] items-center gap-3">
+                      <code className="text-xs bg-card px-2 py-1 rounded border border-border">
+                        {`{{${placeholder}}}`}
+                      </code>
+                      <Select
+                        value={graderInputMapping[placeholder]}
+                        onValueChange={(v) =>
+                          setGraderInputMapping({ ...graderInputMapping, [placeholder]: v })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select column" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {graderMappableColumns.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.display_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Judge Model</Label>

@@ -87,7 +87,9 @@ class MockDatabase {
       id: 'pv_1',
       prompt_id: 'prompt_1',
       version_number: 1,
-      template: 'Summarize the following email in 3 bullet points:\n\n{{input_text}}',
+      template: '[System]\nYou are a professional email summarizer.\n\n[User]\nSummarize the following email in 3 bullet points:\n\n{{input_text}}',
+      system_prompt: 'You are a professional email summarizer.',
+      user_message: 'Summarize the following email in 3 bullet points:\n\n{{input_text}}',
       model_id: 'model_gpt4',
       params: { temperature: 0.3, max_tokens: 256 },
       created_at: now,
@@ -119,6 +121,32 @@ class MockDatabase {
       created_at: now,
     }
     this.graderVersions.set(graderVersion.id, graderVersion)
+
+    // Seed a reference comparison grader
+    const grader2: Grader = {
+      id: 'grader_2',
+      name: 'Reference Similarity',
+      description: 'Compares output against reference output',
+      current_version_id: 'gv_2',
+      created_at: now,
+      updated_at: now,
+    }
+    this.graders.set(grader2.id, grader2)
+
+    const graderVersion2: GraderVersion = {
+      id: 'gv_2',
+      grader_id: 'grader_2',
+      version_number: 1,
+      template:
+        'Compare the model output to the reference output.\n\nReference Output:\n{{reference_output}}\n\nModel Output:\n{{model_output}}\n\nRate similarity from 0 (completely different) to 1 (semantically identical). Return only a number.',
+      model_id: 'model_gpt4',
+      params: { temperature: 0, max_tokens: 10 },
+      output_type: 'float',
+      output_range: { min: 0, max: 1 },
+      parse_instructions: 'Return only a number between 0 and 1.',
+      created_at: now,
+    }
+    this.graderVersions.set(graderVersion2.id, graderVersion2)
 
     // Seed a sample dataset
     const dataset: Dataset = {

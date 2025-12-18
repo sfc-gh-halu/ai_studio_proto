@@ -46,11 +46,7 @@ import {
   importCSV,
   forkDataset,
   splitDataset,
-  createRun,
-  executeGenerationRun,
-  executeGradingRun,
 } from '@/api'
-import { useRunStore } from '@/stores/run'
 import { toast } from '@/stores/toast'
 import type { DatasetColumn } from '@/types'
 
@@ -141,47 +137,12 @@ export function DatasetDetailPage() {
     const column = await createColumn(currentDataset.id, columnData)
     addColumn(column)
     
-    // If it's a model output or grader column, trigger a run
-    if (columnData.role === 'model_output' && columnData.linked_prompt_id) {
-      const run = await createRun({
-        type: 'generation',
-        dataset_id: currentDataset.id,
-        prompt_version_id: columnData.linked_prompt_id, // Will use current version
-        input_column_ids: columnData.input_mapping
-          ? Object.values(columnData.input_mapping).filter((v): v is string => typeof v === 'string')
-          : [],
-        output_column_id: column.id,
-        model_id: columnData.linked_model_id || 'model_gpt4',
-        row_selection: { type: 'all' },
-      })
-      
-      useRunStore.getState().addRun(run)
-      toast({ title: 'Generation started' })
-      
-      executeGenerationRun(run.id).then(() => {
-        toast({ title: 'Generation completed', variant: 'success' })
-        loadData()
-      })
-    } else if (columnData.role === 'grader_score' && columnData.linked_grader_id) {
-      const run = await createRun({
-        type: 'grading',
-        dataset_id: currentDataset.id,
-        grader_version_id: columnData.linked_grader_id, // Will use current version
-        output_column_id: column.id,
-        model_id: columnData.linked_model_id || 'model_gpt4',
-        row_selection: { type: 'all' },
-      })
-      
-      useRunStore.getState().addRun(run)
-      toast({ title: 'Grading started' })
-      
-      executeGradingRun(run.id).then(() => {
-        toast({ title: 'Grading completed', variant: 'success' })
-        loadData()
-      })
-    }
-    
-    toast({ title: 'Column added', variant: 'success' })
+    // Don't auto-run - let user explicitly trigger runs via Column Inspector to control costs
+    toast({ 
+      title: 'Column added', 
+      description: 'Click the column header to run generation/grading.',
+      variant: 'success' 
+    })
   }
 
   async function handleAddRow() {

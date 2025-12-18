@@ -15,7 +15,9 @@ export interface PromptVersion {
   id: string
   prompt_id: string
   version_number: number
-  template: string
+  template: string // Legacy - combined template
+  system_prompt?: string // System message
+  user_message?: string // User message template with placeholders
   model_id: string
   params: GenerationParams
   metadata?: Record<string, unknown>
@@ -183,6 +185,8 @@ export interface CreatePromptRequest {
 
 export interface CreatePromptVersionRequest {
   template: string
+  system_prompt?: string
+  user_message?: string
   model_id: string
   params: GenerationParams
   metadata?: Record<string, unknown>
