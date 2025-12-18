@@ -68,6 +68,34 @@ class MockDatabase {
         type: 'base',
         created_at: now,
       },
+      {
+        id: 'model_deepseek_v3',
+        name: 'DeepSeek V3',
+        provider: 'deepseek',
+        type: 'base',
+        created_at: now,
+      },
+      {
+        id: 'model_deepseek_coder',
+        name: 'DeepSeek Coder',
+        provider: 'deepseek',
+        type: 'base',
+        created_at: now,
+      },
+      {
+        id: 'model_qwen2_72b',
+        name: 'Qwen2 72B',
+        provider: 'alibaba',
+        type: 'base',
+        created_at: now,
+      },
+      {
+        id: 'model_qwen2_7b',
+        name: 'Qwen2 7B',
+        provider: 'alibaba',
+        type: 'base',
+        created_at: now,
+      },
     ]
     models.forEach((m) => this.models.set(m.id, m))
 
