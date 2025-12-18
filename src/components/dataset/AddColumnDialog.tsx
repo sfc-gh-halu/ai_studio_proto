@@ -18,8 +18,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getPrompts, getPromptVersions, getGraders, getGraderVersions, getModels } from '@/api'
-import type { Prompt, PromptVersion, Grader, GraderVersion, Model, DatasetColumn, ColumnRole } from '@/types'
+import { Textarea } from '@/components/ui/textarea'
+import { getPrompts, getPromptVersions, getGraders, getGraderVersions, getModels, createPrompt, createPromptVersion } from '@/api'
+import type { Prompt, Grader, GraderVersion, Model, DatasetColumn, ColumnRole } from '@/types'
 
 interface AddColumnDialogProps {
   open: boolean
@@ -48,12 +49,17 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
   
   // Model output state
   const [prompts, setPrompts] = useState<Prompt[]>([])
-  const [promptVersions, setPromptVersions] = useState<PromptVersion[]>([])
   const [selectedPromptId, setSelectedPromptId] = useState('')
-  const [selectedVersionId, setSelectedVersionId] = useState('')
   const [models, setModels] = useState<Model[]>([])
   const [selectedModelId, setSelectedModelId] = useState('')
   const [inputMapping, setInputMapping] = useState<Record<string, string>>({})
+  
+  // Inline prompt editing state
+  const [promptMode, setPromptMode] = useState<'select' | 'create'>('select')
+  const [promptName, setPromptName] = useState('')
+  const [systemPrompt, setSystemPrompt] = useState('')
+  const [userMessage, setUserMessage] = useState('')
+  const [originalPromptContent, setOriginalPromptContent] = useState({ system: '', user: '' })
   
   // Grader state
   const [graders, setGraders] = useState<Grader[]>([])
@@ -100,25 +106,32 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
 
   async function loadPromptVersions(promptId: string) {
     const versions = await getPromptVersions(promptId)
-    setPromptVersions(versions)
     
     const prompt = prompts.find((p) => p.id === promptId)
     if (prompt && versions.length > 0) {
       const current = versions.find((v) => v.id === prompt.current_version_id)
       if (current) {
-        setSelectedVersionId(current.id)
+        // Load content into editable state
+        const sys = current.system_prompt || ''
+        const usr = current.user_message || current.template || ''
+        setSystemPrompt(sys)
+        setUserMessage(usr)
+        setOriginalPromptContent({ system: sys, user: usr })
         
-        // Extract placeholders from user_message (or fallback to template for backwards compat)
-        const templateText = current.user_message || current.template || ''
-        const placeholders = templateText.match(/\{\{(\w+)\}\}/g) || []
-        const mapping: Record<string, string> = {}
-        placeholders.forEach((p) => {
-          const key = p.slice(2, -2)
-          mapping[key] = ''
-        })
-        setInputMapping(mapping)
+        // Extract placeholders from user_message
+        updateInputMappingFromTemplate(usr)
       }
     }
+  }
+  
+  function updateInputMappingFromTemplate(template: string) {
+    const placeholders = template.match(/\{\{(\w+)\}\}/g) || []
+    const mapping: Record<string, string> = {}
+    placeholders.forEach((p) => {
+      const key = p.slice(2, -2)
+      mapping[key] = ''
+    })
+    setInputMapping(mapping)
   }
 
   async function loadGraderVersions(graderId: string) {
@@ -159,15 +172,57 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
           source: 'uploaded',
         })
       } else if (tab === 'model_output') {
-        const prompt = prompts.find((p) => p.id === selectedPromptId)
+        let promptIdToUse = selectedPromptId
+        let promptDisplayName = ''
+        
+        // Combine system and user message for template
+        const combinedTemplate = systemPrompt 
+          ? `[System]\n${systemPrompt}\n\n[User]\n${userMessage}`
+          : userMessage
+        
+        if (promptMode === 'create') {
+          // Create new prompt
+          const newPrompt = await createPrompt({
+            name: promptName || `Prompt ${Date.now()}`,
+            type: 'generation',
+          })
+          promptIdToUse = newPrompt.id
+          promptDisplayName = newPrompt.name
+          
+          // Create version with content
+          await createPromptVersion(newPrompt.id, {
+            template: combinedTemplate,
+            system_prompt: systemPrompt,
+            user_message: userMessage,
+            model_id: selectedModelId,
+            params: { temperature: 0.7, max_tokens: 512 },
+          })
+        } else {
+          // Using existing prompt
+          const prompt = prompts.find((p) => p.id === selectedPromptId)
+          promptDisplayName = prompt?.name || 'Output'
+          
+          // Check if content was modified - save as new version
+          const hasChanges = systemPrompt !== originalPromptContent.system || userMessage !== originalPromptContent.user
+          if (hasChanges && selectedPromptId) {
+            await createPromptVersion(selectedPromptId, {
+              template: combinedTemplate,
+              system_prompt: systemPrompt,
+              user_message: userMessage,
+              model_id: selectedModelId,
+              params: { temperature: 0.7, max_tokens: 512 },
+            })
+          }
+        }
+        
         const colName = name.toLowerCase().replace(/\s+/g, '_') || `output_${Date.now()}`
         await onAdd({
           name: colName,
-          display_name: displayName || name || `${prompt?.name || 'Output'}`,
+          display_name: displayName || name || promptDisplayName,
           type: 'string',
           role: 'model_output',
           source: 'generated',
-          linked_prompt_id: selectedPromptId,
+          linked_prompt_id: promptIdToUse,
           linked_model_id: selectedModelId,
           input_mapping: inputMapping,
         })
@@ -208,12 +263,17 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
     setType('string')
     setRole('input')
     setSelectedPromptId('')
-    setSelectedVersionId('')
     setSelectedGraderId('')
     setSelectedGraderVersionId('')
     setTargetColumnId('')
     setInputMapping({})
     setGraderInputMapping({})
+    // Reset inline prompt editing state
+    setPromptMode('select')
+    setPromptName('')
+    setSystemPrompt('')
+    setUserMessage('')
+    setOriginalPromptContent({ system: '', user: '' })
     onClose()
   }
 
@@ -224,7 +284,6 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
     c.role === 'input' || c.role === 'reference_output' || c.role === 'model_output'
   )
   const outputColumns = existingColumns.filter((c) => c.role === 'model_output')
-  const selectedVersion = promptVersions.find((v) => v.id === selectedVersionId)
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -291,24 +350,109 @@ export function AddColumnDialog({ open, onClose, onAdd, existingColumns }: AddCo
             </div>
           </TabsContent>
 
-          <TabsContent value="model_output" className="space-y-4 mt-4">
-            <div className="space-y-2">
-              <Label>Prompt</Label>
-              <Select value={selectedPromptId} onValueChange={setSelectedPromptId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a prompt" />
-                </SelectTrigger>
-                <SelectContent>
-                  {prompts.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <TabsContent value="model_output" className="space-y-4 mt-4 max-h-[60vh] overflow-y-auto pr-1">
+            {/* Mode toggle */}
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant={promptMode === 'select' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  setPromptMode('select')
+                  setPromptName('')
+                  setSystemPrompt('')
+                  setUserMessage('')
+                  setOriginalPromptContent({ system: '', user: '' })
+                  setInputMapping({})
+                }}
+              >
+                Use Existing
+              </Button>
+              <Button
+                type="button"
+                variant={promptMode === 'create' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  setPromptMode('create')
+                  setSelectedPromptId('')
+                  setSystemPrompt('')
+                  setUserMessage('')
+                  setOriginalPromptContent({ system: '', user: '' })
+                  setInputMapping({})
+                }}
+              >
+                Create New
+              </Button>
             </div>
 
-            {selectedVersion && Object.keys(inputMapping).length > 0 && (
+            {/* Prompt selection (select mode) */}
+            {promptMode === 'select' && (
+              <div className="space-y-2">
+                <Label>Prompt</Label>
+                <Select value={selectedPromptId} onValueChange={setSelectedPromptId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a prompt" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {prompts.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* Prompt name (create mode) */}
+            {promptMode === 'create' && (
+              <div className="space-y-2">
+                <Label>Prompt Name</Label>
+                <Input
+                  value={promptName}
+                  onChange={(e) => setPromptName(e.target.value)}
+                  placeholder="e.g., Email Summarizer"
+                />
+              </div>
+            )}
+
+            {/* Inline prompt editor - show when creating OR when existing prompt selected */}
+            {(promptMode === 'create' || selectedPromptId) && (
+              <>
+                <div className="space-y-2">
+                  <Label>System Prompt <span className="text-muted-foreground text-xs">(optional)</span></Label>
+                  <Textarea
+                    value={systemPrompt}
+                    onChange={(e) => setSystemPrompt(e.target.value)}
+                    placeholder="Define the AI's role and behavior..."
+                    className="min-h-[60px] font-mono text-sm"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>User Message</Label>
+                  <Textarea
+                    value={userMessage}
+                    onChange={(e) => {
+                      setUserMessage(e.target.value)
+                      updateInputMappingFromTemplate(e.target.value)
+                    }}
+                    placeholder="Enter your prompt template. Use {{placeholder}} for variables."
+                    className="min-h-[100px] font-mono text-sm"
+                  />
+                </div>
+
+                {/* Show "edited" indicator */}
+                {promptMode === 'select' && selectedPromptId && (systemPrompt !== originalPromptContent.system || userMessage !== originalPromptContent.user) && (
+                  <p className="text-xs text-amber-500">
+                    Modified - will save as new version
+                  </p>
+                )}
+              </>
+            )}
+
+            {/* Placeholder mapping */}
+            {Object.keys(inputMapping).length > 0 && (
               <div className="space-y-2">
                 <Label>Map Placeholders to Columns</Label>
                 <div className="space-y-3 bg-muted p-3 rounded-lg">
