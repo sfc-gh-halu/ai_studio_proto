@@ -36,6 +36,17 @@ function calculateColumnMean(rows: DatasetRow[], columnId: string): number | nul
   return values.reduce((a, b) => a + b, 0) / values.length
 }
 
+// Helper to calculate accuracy for boolean column
+function calculateColumnAccuracy(rows: DatasetRow[], columnId: string): { accuracy: number; total: number } | null {
+  const values = rows
+    .map((r) => r.values[columnId])
+    .filter((v): v is boolean => typeof v === 'boolean')
+  
+  if (values.length === 0) return null
+  const trueCount = values.filter((v) => v === true).length
+  return { accuracy: trueCount / values.length, total: values.length }
+}
+
 export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetGridProps) {
   const { selectedRowIds, toggleRowSelection, selectRowRange, selectAllRows, deselectAllRows } = useDatasetStore()
   const { openInspector } = useUIStore()
@@ -87,10 +98,33 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
     ]
 
     for (const col of columns) {
-      // Calculate mean for grader columns
-      const meanScore = col.role === 'grader_score' 
-        ? calculateColumnMean(rows, col.id) 
-        : null
+      // Calculate stats for grader columns - compute the display string directly
+      const getScoreDisplay = (): { label: string; value: string } | null => {
+        if (col.role !== 'grader_score') return null
+        
+        // Check if it's a boolean column by examining the data or column type
+        const sampleValue = rows.find(r => r.values[col.id] !== undefined)?.values[col.id]
+        
+        if (typeof sampleValue === 'boolean' || col.type === 'boolean') {
+          // Boolean scorer - show accuracy
+          const stats = calculateColumnAccuracy(rows, col.id)
+          if (stats) {
+            return { 
+              label: '✓', 
+              value: `${(stats.accuracy * 100).toFixed(0)}%` 
+            }
+          }
+        } else {
+          // Float scorer - show mean
+          const mean = calculateColumnMean(rows, col.id)
+          if (mean !== null) {
+            return { label: 'μ', value: mean.toFixed(2) }
+          }
+        }
+        return null
+      }
+      
+      const scoreDisplay = getScoreDisplay()
 
       cols.push({
         id: col.id,
@@ -101,9 +135,9 @@ export function DatasetGrid({ columns, rows, onDeleteRow, onCellEdit }: DatasetG
           >
             <span className="font-medium truncate">{col.display_name}</span>
             <RoleBadge role={col.role} />
-            {meanScore !== null && (
+            {scoreDisplay && (
               <span className="ml-auto text-xs font-mono bg-primary/20 text-primary px-1.5 py-0.5 rounded">
-                μ {meanScore.toFixed(2)}
+                {scoreDisplay.label} {scoreDisplay.value}
               </span>
             )}
           </button>
