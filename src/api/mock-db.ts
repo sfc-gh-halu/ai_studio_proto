@@ -176,6 +176,31 @@ class MockDatabase {
     }
     this.graderVersions.set(graderVersion2.id, graderVersion2)
 
+    // Seed a boolean pass/fail grader
+    const grader3: Grader = {
+      id: 'grader_3',
+      name: 'Quality Pass/Fail',
+      description: 'Checks if output quality is passing or not passing',
+      current_version_id: 'gv_3',
+      created_at: now,
+      updated_at: now,
+    }
+    this.graders.set(grader3.id, grader3)
+
+    const graderVersion3: GraderVersion = {
+      id: 'gv_3',
+      grader_id: 'grader_3',
+      version_number: 1,
+      template:
+        'You are a quality evaluator. Given the input:\n{{input}}\n\nAnd the model output:\n{{model_output}}\n\nDetermine if the output quality is PASSING or NOT PASSING.\n\nCriteria for passing:\n- Output is relevant to the input\n- Output is coherent and well-structured\n- Output addresses the main points\n\nRespond with only YES if passing, or NO if not passing.',
+      model_id: 'model_gpt4',
+      params: { temperature: 0, max_tokens: 5 },
+      output_type: 'boolean',
+      parse_instructions: 'Return only YES or NO.',
+      created_at: now,
+    }
+    this.graderVersions.set(graderVersion3.id, graderVersion3)
+
     // Seed a sample dataset
     const dataset: Dataset = {
       id: 'ds_1',
